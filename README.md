@@ -34,8 +34,11 @@ python refresh_data.py      # first time: about 1-3 minutes
 streamlit run streamlit_app.py
 ```
 
-## Support links
-Set `BMC_URL`, `PAYPAL_URL` and/or `PATREON_URL` in the app's **Secrets** (see `.streamlit/secrets.toml.example`).
+## Support links and visitor counter
+Set `BMC_URL`, `PAYPAL_URL` and/or `PATREON_URL` in the app's **Secrets** (see `.streamlit/secrets.toml.example`);
+they appear as buttons in the sidebar, under the page header and in the footer.
+The visitor counter is a free [hits.sh](https://hits.sh) badge (page loads, today / total) in the sidebar and footer.
+Set `COUNTER_KEY` to your app's address so the count is yours; `COUNTER_KEY = "off"` hides it.
 
 ## Disclaimer
 Not investment advice. Past returns do not predict future returns. Returns are net of management fees as

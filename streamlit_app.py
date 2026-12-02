@@ -30,6 +30,12 @@ def setting(name: str, default: str = "") -> str:
 
 
 TABLE_ROWS = int(setting("TABLE_ROWS", "25"))
+# Visitor counter: a free hits.sh badge (counts page loads; "today / total"); shown once, in the sidebar. Set COUNTER_KEY in Secrets to your
+# app's address (e.g. "israeli-funds.streamlit.app") so the count is yours alone. COUNTER_KEY = "off" hides it.
+COUNTER_KEY = setting("COUNTER_KEY", "israeli-fund-compare.streamlit.app").removeprefix("https://").strip("/")
+COUNTER_BADGE = ("" if COUNTER_KEY.lower() == "off" else
+                 f"![visitors](https://hits.sh/{COUNTER_KEY}.svg?view=today-total&label=visitors%20today%20%2F%20total"
+                 f"&color=257de0&labelColor=555555)")
 DONATE = [(label, setting(key)) for label, key in
           [("☕ Buy Me a Coffee", "BMC_URL"), ("💙 PayPal", "PAYPAL_URL"), ("🎗 Patreon", "PATREON_URL")]]
 
@@ -103,6 +109,15 @@ if data is None:
 all_tracks = sorted(data[0]["track"].dropna().unique().tolist())
 with st.sidebar:
     tracks = st.multiselect("Tracks (empty = all) · מסלולים", all_tracks)
+    if donate_links or COUNTER_BADGE:
+        st.divider()
+    if donate_links:
+        st.markdown("**Support this free tool · תמיכה**")
+        for label, url in DONATE:
+            if url:
+                st.link_button(label, url, width="stretch")
+    if COUNTER_BADGE:
+        st.markdown(COUNTER_BADGE)
 
 res = analyse(data, start, end, rank_by, tracks, min_cov / 100, rf / 100)
 t = res["table"]
