@@ -2,8 +2,9 @@ name: Refresh fund data
 
 on:
   schedule:
-    - cron: "30 3 * * *"
-  workflow_dispatch:
+    - cron: "17 6 * * *"    # 08:17/09:17 Israel time (after data.gov.il's daily update)
+    - cron: "17 18 * * *"   # second daily try, in case the morning run was skipped
+  workflow_dispatch:         # "Run workflow" button for a manual refresh
 
 permissions:
   contents: write
@@ -15,7 +16,7 @@ concurrency:
 jobs:
   refresh:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
 
@@ -31,7 +32,13 @@ jobs:
           key: tables-${{ github.run_id }}
           restore-keys: tables-
 
-      - run: python refresh_data.py
+      - name: Download the official data (up to 3 attempts)
+        run: |
+          for i in 1 2 3; do
+            python refresh_data.py && exit 0
+            echo "Attempt $i failed, waiting 5 minutes"; sleep 300
+          done
+          exit 1
 
       - name: Commit the new data
         run: |
@@ -42,5 +49,6 @@ jobs:
             echo "No changes"
           else
             git commit -m "Refresh fund data"
+            git pull --rebase
             git push
           fi
