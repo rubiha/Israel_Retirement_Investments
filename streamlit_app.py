@@ -1,7 +1,10 @@
 """Israeli savings funds compared: Gemel, Hishtalmut, Pension and more, from the official open data."""
 from __future__ import annotations
 
+import logging
 import os
+import threading
+import time
 
 import pandas as pd
 import streamlit as st
@@ -15,7 +18,7 @@ from report import export_files
 st.set_page_config(page_title="Israeli fund comparison · השוואת קופות גמל, השתלמות ופנסיה",
                    page_icon="📈", layout="wide")
 
-STALE_AFTER_HOURS = 72        # if the committed data file is older than this, the app refreshes it itself
+STALE_AFTER_HOURS = 20        # older data is refreshed by the app itself, in the background
 WINDOWS = {"1 year": 12, "3 years": 36, "5 years": 60, "10 years": 120, "Custom": None}
 
 
@@ -41,17 +44,46 @@ DONATE = [(label, setting(key)) for label, key in
 
 
 # ---------------------------------------------------------------- data (shared by all visitors)
-@st.cache_resource(ttl=6 * 3600, show_spinner="Loading the official data…")
+@st.cache_resource(ttl=3600, show_spinner="Loading the official data…")
 def get_data():
     df, meta = fundsdata.load()
-    if df is None or fundsdata.age_hours(meta) > STALE_AFTER_HOURS:
-        # Fallback only: normally the daily GitHub Action keeps data/ fresh.
+    if df is None:                       # very first start with no data file: must wait for it
         try:
             fundsdata.refresh()
             df, meta = fundsdata.load()
-        except Exception as exc:                      # keep serving what we have
+        except Exception as exc:
             meta = {**meta, "error": str(exc)[:200]}
     return df, meta
+
+
+@st.cache_resource
+def _refresh_state():
+    """One shared record per app process, so only one background refresh runs at a time."""
+    return {"lock": threading.Lock(), "running": False, "last_try": 0.0}
+
+
+def refresh_in_background_if_stale(meta: dict):
+    """Keep serving the current data; if it is old, fetch new data in a background thread.
+    (The daily GitHub Action normally keeps data/ fresh; this makes the app independent of it.)"""
+    if fundsdata.age_hours(meta) < STALE_AFTER_HOURS:
+        return
+    state = _refresh_state()
+    with state["lock"]:
+        if state["running"] or time.time() - state["last_try"] < 3600:
+            return
+        state["running"], state["last_try"] = True, time.time()
+
+    def work():
+        try:
+            fundsdata.refresh()
+            get_data.clear()             # next page view picks up the new file
+            get_category.clear()
+        except Exception:
+            logging.exception("Background refresh failed")
+        finally:
+            state["running"] = False
+
+    threading.Thread(target=work, daemon=True, name="data-refresh").start()
 
 
 @st.cache_data(ttl=6 * 3600, max_entries=64, show_spinner=False)
@@ -66,6 +98,7 @@ def make_pdf(_table, title, subtitle, top_n, key):
 
 
 df, meta = get_data()
+refresh_in_background_if_stale(meta)
 
 # ---------------------------------------------------------------- header
 st.title("Israeli savings funds compared")
